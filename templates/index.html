@@ -131,12 +131,16 @@
               </div>
               <textarea id="enc-plaintext" name="plaintext" rows="4" spellcheck="false" dir="auto" placeholder="Enter a message"></textarea>
               <p class="hint" id="enc-length-readout">0 bytes · 0 bits</p>
+              <label class="btn file-btn">Load .txt file<input type="file" id="enc-file" accept=".txt,text/plain" class="visually-hidden"></label>
+              <p class="hint">Files up to 16 KiB. Hex accepts 0x prefixes and separators; odd hex gets one leading zero.</p>
+              <p id="enc-file-note" class="hint" role="status"></p>
             </div>
           </div>
 
           {{ cipher_fields("enc", random=true) }}
 
           <p class="form-error" role="alert" hidden></p>
+          <div class="form-warning" role="status" hidden></div>
           <div class="button-row" data-tour="encrypt">
             <button type="submit" class="btn btn-primary">Encrypt</button>
             <button type="button" class="btn" id="enc-clear">Clear</button>
@@ -170,15 +174,17 @@
           {{ cipher_fields("dec") }}
 
           <p class="form-error" role="alert" hidden></p>
+          <div class="form-warning" role="status" hidden></div>
           <div class="button-row">
             <button type="submit" class="btn btn-primary">Decrypt</button>
             <button type="button" class="btn" id="dec-clear">Clear</button>
             <label class="btn file-btn">
-              Import Record
-              <input type="file" id="dec-import" accept="application/json,.json" class="visually-hidden">
+              Import TXT / JSON
+              <input type="file" id="dec-import" accept="application/json,text/plain,.json,.txt" class="visually-hidden">
             </label>
           </div>
           <div id="decrypt-result" class="result" aria-live="polite"></div>
+          <p class="hint">Plain TXT ciphertext uses the selected ciphertext format. Exports with cipher settings restore those settings automatically.</p>
         </form>
       </div>
 
@@ -194,6 +200,7 @@
           </div>
         </div>
         <p class="form-error" id="viz-error" role="alert" hidden></p>
+        <div class="form-warning" id="viz-warning" role="status" hidden></div>
         <p class="viz-empty" id="viz-empty" hidden>Enter a message and a key in the Encrypt panel, or load an example, to see the steps.</p>
         <p class="load-note" id="viz-loading" hidden>Building the steps…</p>
 
@@ -336,7 +343,7 @@
   </main>
 
   <footer class="app-footer">
-    <p>Cipher operations run on the app server. Verified accounts save full experiments to private history, including keys, plaintext, ciphertext, keystreams, and settings. Exported experiments include these details too. RC4 and A5/1 are for educational use.</p>
+    <p>Cipher operations run on the app server. Verified accounts save full experiments to private history, including keys, plaintext, ciphertext, keystreams, and settings. Downloads contain only the export fields you select. RC4 and A5/1 are for educational use.</p>
   </footer>
 </body>
 </html>

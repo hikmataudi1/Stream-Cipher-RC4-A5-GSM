@@ -1,0 +1,196 @@
+[
+  {
+    "name": "odd hex",
+    "input": {
+      "algorithm": "rc4",
+      "input_format": "hex",
+      "plaintext": "abc"
+    },
+    "expected": {
+      "algorithm": "rc4",
+      "input_format": "hex",
+      "plaintext": "0ABC"
+    },
+    "warning_count": 1
+  },
+  {
+    "name": "hex key",
+    "input": {
+      "algorithm": "rc4",
+      "key_encoding": "hex",
+      "key": "0xabc"
+    },
+    "expected": {
+      "algorithm": "rc4",
+      "key_encoding": "hex",
+      "key": "0ABC"
+    },
+    "warning_count": 2
+  },
+  {
+    "name": "separated hex",
+    "input": {
+      "algorithm": "a51",
+      "key": "0x12:0x23-45_67,89 ab cd ef"
+    },
+    "expected": {
+      "algorithm": "a51",
+      "key": "1223456789ABCDEF"
+    },
+    "warning_count": 1
+  },
+  {
+    "name": "15 digit a51",
+    "input": {
+      "algorithm": "a51",
+      "key": "123456789ABCDEF"
+    },
+    "expected": {
+      "algorithm": "a51",
+      "key": "0123456789ABCDEF"
+    },
+    "warning_count": 1
+  },
+  {
+    "name": "short binary rc4",
+    "input": {
+      "algorithm": "rc4",
+      "input_format": "binary",
+      "plaintext": "1 01"
+    },
+    "expected": {
+      "algorithm": "rc4",
+      "input_format": "binary",
+      "plaintext": "00000101"
+    },
+    "warning_count": 2
+  },
+  {
+    "name": "exact binary a51",
+    "input": {
+      "algorithm": "a51",
+      "input_format": "binary",
+      "plaintext": "101"
+    },
+    "expected": {
+      "algorithm": "a51",
+      "input_format": "binary",
+      "plaintext": "101"
+    },
+    "warning_count": 0
+  },
+  {
+    "name": "text unchanged",
+    "input": {
+      "algorithm": "rc4",
+      "key": "  key  ",
+      "plaintext": "  0xABC\r\n"
+    },
+    "expected": {
+      "algorithm": "rc4",
+      "key": "  key  ",
+      "plaintext": "  0xABC\r\n"
+    },
+    "warning_count": 0
+  },
+  {
+    "name": "invalid hex",
+    "input": {
+      "algorithm": "rc4",
+      "input_format": "hex",
+      "plaintext": "ABzC"
+    },
+    "expected": {
+      "algorithm": "rc4",
+      "input_format": "hex",
+      "plaintext": "ABzC"
+    },
+    "warning_count": 0
+  },
+  {
+    "name": "negative hex",
+    "input": {
+      "algorithm": "rc4",
+      "key_encoding": "hex",
+      "key": "-1"
+    },
+    "expected": {
+      "algorithm": "rc4",
+      "key_encoding": "hex",
+      "key": "-1"
+    },
+    "warning_count": 0
+  },
+  {
+    "name": "missing base64 pad",
+    "input": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "QQ"
+    },
+    "expected": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "QQ=="
+    },
+    "warning_count": 1
+  },
+  {
+    "name": "extra base64 pad",
+    "input": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "QUJD="
+    },
+    "expected": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "QUJD"
+    },
+    "warning_count": 1
+  },
+  {
+    "name": "urlsafe base64",
+    "input": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": " _w\n"
+    },
+    "expected": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "/w=="
+    },
+    "warning_count": 1
+  },
+  {
+    "name": "broken base64",
+    "input": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "Q"
+    },
+    "expected": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "Q"
+    },
+    "warning_count": 0
+  },
+  {
+    "name": "internal base64 equals",
+    "input": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "Q=Q="
+    },
+    "expected": {
+      "ciphertext_encoding": "base64",
+      "ciphertext": "Q=Q="
+    },
+    "warning_count": 0
+  },
+  {
+    "name": "numeric separators",
+    "input": {
+      "algorithm": "a51",
+      "fn": "123_456"
+    },
+    "expected": {
+      "algorithm": "a51",
+      "fn": "123456"
+    },
+    "warning_count": 1
+  }
+]

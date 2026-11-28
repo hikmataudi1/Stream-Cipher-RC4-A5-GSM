@@ -60,7 +60,10 @@ def parse_base64(value: str, field: str | None = None, label: str = "Base64 inpu
     """Parse standard Base64 strictly. Whitespace between characters is ignored."""
     cleaned = _WHITESPACE_RE.sub("", value)
     try:
-        return base64.b64decode(cleaned.encode("ascii"), validate=True)
+        decoded = base64.b64decode(cleaned.encode("ascii"), validate=True)
+        if base64.b64encode(decoded).decode("ascii") != cleaned:
+            raise ValueError("Noncanonical Base64 padding")
+        return decoded
     except (binascii.Error, UnicodeEncodeError, ValueError) as exc:
         raise InputValidationError(f"{label} is not valid Base64.", field) from exc
 
