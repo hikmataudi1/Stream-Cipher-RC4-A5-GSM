@@ -3,6 +3,10 @@
 import { api } from "./api.js";
 import { currentUser, saveEncryption, accountError, onAccountChange } from './account.js';
 import { historyRecord, historyDetails, encryptionDetails } from './history_record.js';
+import {exportData} from './export_data.js';
+import {openExport, closeExport, downloadText} from './export_dialog.js';
+import {plaintextFile, decryptionImport, MAX_FILE_BYTES, MAX_IMPORT_BYTES} from './file_io.js';
+import {normalizePayload} from './input_normalization.js';
 import {
   clear,
   clearFormError,
@@ -12,11 +16,11 @@ import {
   randomKey,
   readCipherFields,
   showFormError,
+  showFormWarnings,
   syncCountMode,
   writeCipherFields,
 } from "./dom.js";
 
-const RECORD_TYPE = "eece455.stream-cipher.ciphertext";
 const MAX_SEGMENT_ROWS = 16;
 
 function outputRow(label, value, options = {}) {
@@ -118,7 +122,7 @@ function resultHeader(title, algorithmName, relation) {
 function renderEncryptResult(target, result, handlers) {
   clear(target);
   const plaintextValue = result.plaintext.text ?? (result.plaintext.format === "binary" ? result.plaintext.binary : result.plaintext.hex);
-  target.append(
+  target.append(...[
     ...resultHeader("Encrypted", result.algorithm_name, result.relation),
     result.algorithm === "rc4"
       ? rc4LengthStats(result.plaintext.byte_length, "Plaintext")
@@ -130,7 +134,7 @@ function renderEncryptResult(target, result, handlers) {
     paddingNote(result.ciphertext),
     outputRow(result.algorithm === "rc4" ? "Keystream (hexadecimal)" : "Keystream used (hexadecimal)", result.keystream.hex),
     outputRow(result.algorithm === "rc4" ? "Keystream (binary)" : "Keystream used (binary)", result.keystream.binary, { tall: true }),
-  );
+  ].filter(Boolean));
   if (result.algorithm === "a51") {
     target.append(segmentTable(result));
     const note = fnNote(result.parameters);
@@ -149,7 +153,7 @@ function renderEncryptResult(target, result, handlers) {
   );
 }
 
-function renderDecryptResult(target, result) {
+function renderDecryptResult(target, result, request) {
   clear(target);
   const recovered = result.recovered;
   target.append(...resultHeader("Decrypted", result.algorithm_name, result.relation));
@@ -175,15 +179,12 @@ function renderDecryptResult(target, result) {
     if (note) target.append(note);
   }
   target.append(el("p", { className: "description", text: result.description }));
-}
-
-function saveJson(filename, data) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  const link = el("a", { href: url, download: filename });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  const format = recovered.text !== null ? 'text' : recovered.bit_length % 8 ? 'binary' : 'hex';
+  const details = {key:request.key,plaintext:recovered[format],input_format:format,keystream:result.keystream.hex};
+  target.append(el('button', {type:'button',className:'btn',text:'Export Results',onclick:()=>openExport(exportData(result.record,details),`${result.algorithm}-decryption`)}));
+  if (recovered.bit_length % 8 === 0) {
+    target.append(el('button',{type:'button',className:'btn',text:'Download recovered .txt',onclick:()=>downloadText('decrypted.txt',Uint8Array.from(recovered.hex.match(/../g),byte=>parseInt(byte,16)),'application/octet-stream')}));
+  }
 }
 
 // Only for the length hint under the plaintext box. The server does the real conversion.
@@ -196,7 +197,9 @@ function lengthReadout(raw, format) {
     const bits = raw.replace(/\s/g, "").length;
     return `${bits} bits`;
   }
-  const digits = raw.replace(/\s/g, "").length;
+  const cleaned = normalizePayload({plaintext:raw,input_format:'hex'}).payload.plaintext;
+  if (!/^[0-9a-fA-F]*$/.test(cleaned)) return 'Hex input will be checked before encryption.';
+  const digits = cleaned.length;
   return `${plural(Math.ceil(digits / 2), "byte")} · ${Math.ceil(digits / 2) * 8} bits`;
 }
 
@@ -211,6 +214,8 @@ export function initDirectMode(state) {
   const plaintext = encryptForm.elements.plaintext;
   const inputFormat = encryptForm.elements.input_format;
   let lastEncrypt = null;
+  let fileTicket = 0, importTicket = 0;
+  const fileNote = document.getElementById('enc-file-note');
 
   async function saveResult(entry, uid) {
     if (!entry || entry.saving || entry.saved) return;
@@ -238,9 +243,11 @@ export function initDirectMode(state) {
     previousUser = next?.uid;
     if (!changedAccount) return;
     lastEncrypt = null;
+    fileTicket++; importTicket++; closeExport(); fileNote.textContent = '';
     encryptForm.reset(); decryptForm.reset();
     clear(encryptResult); clear(decryptResult);
     clearFormError(encryptForm); clearFormError(decryptForm);
+    showFormWarnings(encryptForm); showFormWarnings(decryptForm);
     syncCountMode(encryptForm); syncCountMode(decryptForm);
     state.emit('inputs');
   });
@@ -250,6 +257,7 @@ export function initDirectMode(state) {
     plaintext.classList.toggle("mono", inputFormat.value !== "text");
   };
   plaintext.addEventListener("input", updateReadout);
+  plaintext.addEventListener('input', () => {fileTicket++;fileNote.textContent='';});
   inputFormat.addEventListener("change", updateReadout);
 
   for (const form of [encryptForm, decryptForm]) {
@@ -259,17 +267,24 @@ export function initDirectMode(state) {
   async function submit(form, target, call, onSuccess) {
     const owner = currentUser()?.uid;
     const algorithm = state.algorithm;
+    const snapshot = () => JSON.stringify([...new FormData(form)].filter(([,value])=>typeof value==='string'));
+    const submittedFields = snapshot();
     clearFormError(form);
+    showFormWarnings(form);
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     button.classList.add("is-busy");
     try {
       const result = await call();
-      if (currentUser()?.uid === owner && state.algorithm === algorithm) onSuccess(result);
+      if (currentUser()?.uid === owner && state.algorithm === algorithm && snapshot() === submittedFields) {
+        onSuccess(result);
+        showFormWarnings(form,result.warnings);
+      }
     } catch (error) {
-      if (currentUser()?.uid === owner && state.algorithm === algorithm) {
+      if (currentUser()?.uid === owner && state.algorithm === algorithm && snapshot() === submittedFields) {
         clear(target);
         showFormError(form, error, state.algorithm);
+        showFormWarnings(form,error.warnings);
       }
     } finally {
       button.disabled = false;
@@ -291,7 +306,7 @@ export function initDirectMode(state) {
 
   function exportRecord() {
     const { result } = lastEncrypt;
-    saveJson(`${result.algorithm}-encryption-record.json`, {...result.record, details: encryptionDetails(lastEncrypt.request, result)});
+    openExport(exportData(result.record,encryptionDetails(lastEncrypt.request,result)),`${result.algorithm}-encryption`);
   }
 
   encryptForm.querySelectorAll("[data-random-key]").forEach((button) => {
@@ -316,6 +331,9 @@ export function initDirectMode(state) {
     const owner = currentUser()?.uid;
     submit(encryptForm, encryptResult, () => api.encrypt(request), (result) => {
       if (currentUser()?.uid !== owner) return;
+      writeCipherFields(encryptForm,request.algorithm,request);
+      plaintext.value = request.plaintext;
+      updateReadout();
       lastEncrypt = { request, result, id: crypto.randomUUID(), saved: false, saving: false };
       const entry = lastEncrypt;
       renderEncryptResult(encryptResult, result, { sendToDecrypt, exportRecord, save: () => saveResult(entry, currentUser()?.uid) });
@@ -331,10 +349,15 @@ export function initDirectMode(state) {
       ciphertext_encoding: decryptForm.elements.ciphertext_encoding.value,
     };
     if (state.algorithm === "a51") request.bit_length = decryptForm.elements.bit_length.value;
-    submit(decryptForm, decryptResult, () => api.decrypt(request), (result) => renderDecryptResult(decryptResult, result));
+    submit(decryptForm, decryptResult, () => api.decrypt(request), (result) => {
+      writeCipherFields(decryptForm,request.algorithm,request);
+      decryptForm.elements.ciphertext.value = request.ciphertext;
+      renderDecryptResult(decryptResult, result, request);
+    });
   });
 
   function loadExample() {
+    fileTicket++; fileNote.textContent=''; showFormWarnings(encryptForm);
     const example = state.examples.find((item) => item.id === exampleSelect.value);
     clearFormError(encryptForm);
     if (!example) {
@@ -357,6 +380,7 @@ export function initDirectMode(state) {
   });
 
   document.getElementById("enc-clear").addEventListener("click", () => {
+    fileTicket++; fileNote.textContent=''; showFormWarnings(encryptForm);
     encryptForm.reset();
     syncCountMode(encryptForm);
     clear(encryptResult);
@@ -368,41 +392,53 @@ export function initDirectMode(state) {
   });
 
   document.getElementById("dec-clear").addEventListener("click", () => {
+    importTicket++; showFormWarnings(decryptForm);
     decryptForm.reset();
     syncCountMode(decryptForm);
     clear(decryptResult);
     clearFormError(decryptForm);
   });
 
+  document.getElementById('enc-file').addEventListener('change', async event => {
+    const file = event.target.files[0]; event.target.value='';
+    if (!file) return;
+    const ticket=++fileTicket, owner=currentUser()?.uid;
+    clearFormError(encryptForm); showFormWarnings(encryptForm);
+    try {
+      if (!/\.txt$/i.test(file.name)) throw new Error('Choose a .txt file.');
+      if (file.size > MAX_FILE_BYTES) throw new Error('This file exceeds the 16 KiB message limit. Split it into smaller files; no content was truncated.');
+      const loaded=plaintextFile(new Uint8Array(await file.arrayBuffer()));
+      if(ticket!==fileTicket || currentUser()?.uid!==owner) return;
+      plaintext.value=loaded.plaintext; inputFormat.value=loaded.input_format;
+      fileNote.textContent=`${file.name} (${file.size} bytes). ${loaded.warning}`;
+      lastEncrypt=null; clear(encryptResult); updateReadout(); state.emit('inputs');
+    } catch(error) {if(ticket===fileTicket) showFormError(encryptForm,{message:error.message,field:'plaintext'},state.algorithm);}
+  });
+
   document.getElementById("dec-import").addEventListener("change", async (event) => {
     const file = event.target.files[0];
     event.target.value = "";
     if (!file) return;
+    const ticket=++importTicket, owner=currentUser()?.uid;
     clearFormError(decryptForm);
-    clear(decryptResult);
+    showFormWarnings(decryptForm);
     try {
-      const record = JSON.parse(await file.text());
-      const details = record.details == null ? null : historyDetails(record.details, historyRecord(record));
-      if (record.record_type !== RECORD_TYPE || typeof record.ciphertext !== "string") throw new Error("bad record");
-      if (record.algorithm === "rc4" || record.algorithm === "a51") state.setAlgorithm(record.algorithm);
-      else throw new Error("bad record");
-      decryptForm.elements.ciphertext.value = record.ciphertext;
-      decryptForm.elements.ciphertext_encoding.value = record.encoding === "base64" ? "base64" : "hex";
-      if (record.algorithm === "a51") {
-        decryptForm.elements.bit_length.value = String(record.bit_length ?? "");
-        decryptForm.elements.direction.value = record.direction === "uplink" ? "uplink" : "downlink";
-        decryptForm.elements.count_mode.value = record.count_mode === "fn" ? "fn" : "count";
-        decryptForm.elements.count.value = record.count_mode === "fn" ? "" : `0x${Number(record.start_count).toString(16).toUpperCase()}`;
-        decryptForm.elements.fn.value = record.count_mode === "fn" ? String(record.start_fn) : "";
-        syncCountMode(decryptForm);
-      } else {
-        decryptForm.elements.key_encoding.value = record.key_encoding === "hex" ? "hex" : "text";
-      }
-      const keyField = record.algorithm === "rc4" ? decryptForm.elements.rc4_key : decryptForm.elements.a51_key;
-      keyField.value = details?.key || '';
+      if (!/\.(txt|json)$/i.test(file.name)) throw new Error('Choose a TXT or JSON export.');
+      if (file.size > MAX_IMPORT_BYTES) throw new Error('The import file exceeds 1 MiB.');
+      const text = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      if(ticket!==importTicket || currentUser()?.uid!==owner) return;
+      const imported=decryptionImport(text,file.name,{...readCipherFields(decryptForm,state.algorithm),ciphertext_encoding:decryptForm.elements.ciphertext_encoding.value});
+      const request=imported.request;
+      state.setAlgorithm(request.algorithm);
+      clear(decryptResult); writeCipherFields(decryptForm,request.algorithm,request);
+      decryptForm.elements.ciphertext.value=request.ciphertext;
+      decryptForm.elements.ciphertext_encoding.value=request.ciphertext_encoding;
+      decryptForm.elements.bit_length.value=String(request.bit_length ?? '');
+      showFormWarnings(decryptForm,imported.warnings);
+      const keyField = request.algorithm === 'rc4' ? decryptForm.elements.rc4_key : decryptForm.elements.a51_key;
       keyField.focus();
-    } catch {
-      showFormError(decryptForm, { message: "That file is not a valid ciphertext record.", field: null }, state.algorithm);
+    } catch(error) {
+      if(ticket===importTicket) showFormError(decryptForm,{message:error instanceof TypeError ? 'This import is not readable UTF-8 text.' : error.message,field:null},state.algorithm);
     }
   });
 
@@ -414,6 +450,7 @@ export function initDirectMode(state) {
       state.setView('workspace');
       decryptForm.reset();
       clearFormError(decryptForm); clear(decryptResult);
+      showFormWarnings(decryptForm); importTicket++;
       decryptForm.elements.ciphertext.value = record.ciphertext;
       decryptForm.elements.ciphertext_encoding.value = record.encoding;
       decryptForm.elements.bit_length.value = String(record.bit_length);
@@ -429,12 +466,14 @@ export function initDirectMode(state) {
   });
 
   function onAlgorithmChange() {
+    fileTicket++; importTicket++; fileNote.textContent=''; closeExport();
     populateExamples(exampleSelect, state.examples, state.algorithm);
     exampleNote.textContent = "";
     clear(encryptResult);
     clear(decryptResult);
     clearFormError(encryptForm);
     clearFormError(decryptForm);
+    showFormWarnings(encryptForm); showFormWarnings(decryptForm);
     lastEncrypt = null;
   }
 

@@ -18,6 +18,7 @@ class TraceStore {
     this.pageSize = pageSize;
     this.total = firstResponse.total_steps;
     this.summary = firstResponse.summary;
+    this.warnings = firstResponse.warnings || [];
     this.pages = new Map([[0, Promise.resolve(firstResponse.steps)]]);
   }
 
@@ -72,6 +73,7 @@ export function initVisualizationMode(state) {
   const stage = document.getElementById("viz-stage");
   const loading = document.getElementById("viz-loading");
   const errorBox = document.getElementById("viz-error");
+  const warningBox = document.getElementById('viz-warning');
   const emptyNote = document.getElementById("viz-empty");
   const segmentField = document.getElementById("viz-segment-field");
   const segmentSelect = document.getElementById("viz-segment");
@@ -123,6 +125,7 @@ export function initVisualizationMode(state) {
     workspace.hidden = true;
     segmentField.hidden = true;
     errorBox.hidden = true;
+    warningBox.hidden = true; warningBox.replaceChildren();
     emptyNote.hidden = true;
     loading.hidden = true;
   }
@@ -167,6 +170,8 @@ export function initVisualizationMode(state) {
       const opened = await TraceStore.open(request, PAGE_SIZE[algorithm]);
       if (token !== buildToken) return;
       store = opened;
+      warningBox.replaceChildren(...store.warnings.map(warning=>el('p',{text:warning.message})));
+      warningBox.hidden = !store.warnings.length;
       view = algorithm === "rc4" ? createRc4View(stage, store.summary) : createA51View(stage, store.summary);
       fillSegments(store.summary);
       workspace.hidden = false;

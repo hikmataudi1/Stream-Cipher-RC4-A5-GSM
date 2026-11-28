@@ -306,7 +306,7 @@ def _describe_rc4(operation: str, byte_length: int) -> str:
     return (
         f"KSA shuffled the 256-byte state using the key. PRGA then produced {byte_length} keystream "
         f"byte{'s' if byte_length != 1 else ''}, and each input byte was XORed with one keystream byte to give the "
-        f"{verb} output. No padding was added."
+        f"{verb} output. The cipher adds no padding; any input corrections are listed separately."
     )
 
 
@@ -317,8 +317,8 @@ def _describe_a51(operation: str, stream: StreamOutput, direction: str) -> str:
         f"The 64-bit key and COUNT initialized three LFSRs, followed by 100 discarded warm-up cycles. "
         f"{count} frame{'s' if count != 1 else ''} generated {stream.bits_generated} {direction} keystream bits, of which "
         f"{stream.bit_length} were XORed with the input to give the {verb} output. "
-        f"The remaining {stream.bits_generated - stream.bit_length} bits were not used, and no padding was added to "
-        f"the message."
+        f"The remaining {stream.bits_generated - stream.bit_length} bits were not used. "
+        f"The cipher adds no padding; any input corrections are listed separately."
     )
 
 
@@ -387,5 +387,6 @@ def decrypt(payload: dict) -> dict:
     }
     if params.algorithm == "a51":
         response.update(_segment_details(stream))
+    response["record"] = build_record(params, data, bit_length, response.get("segment_count"))
     return response
 

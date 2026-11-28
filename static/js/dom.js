@@ -153,6 +153,7 @@ function controlsForField(form, field, algorithm) {
     direction: "direction",
     key_encoding: "key_encoding",
     input_format: "input_format",
+    ciphertext_encoding: "ciphertext_encoding",
   };
   const control = names[field] ? form.elements[names[field]] : null;
   return control || null;
@@ -175,6 +176,13 @@ export function clearFormError(form) {
   box.textContent = "";
   box.hidden = true;
   form.querySelectorAll('[aria-invalid="true"]').forEach((node) => node.removeAttribute("aria-invalid"));
+}
+
+export function showFormWarnings(form, warnings = []) {
+  const box = form.querySelector('.form-warning');
+  if (!box) return;
+  box.replaceChildren(...warnings.map(warning => el('p', {text:warning.message})));
+  box.hidden = warnings.length === 0;
 }
 
 export function populateExamples(select, examples, algorithm) {

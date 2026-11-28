@@ -139,7 +139,7 @@ Other features:
 - **Help:** a short guided tour. It highlights each part of the page in turn, with **Next** to continue and **Skip** to leave. Esc also closes it.
 - **Random keys:** generated in the browser with `crypto.getRandomValues`. RC4 gets 16 bytes, written as hex or as letters and digits depending on the key encoding (`utf-8` or `hex`). A5/1 gets 8 bytes as 16 hex characters.
 - **Input formats:** UTF-8 text, hex bytes or binary bits. Binary allows exact bit counts with A5/1, such as exactly 114 bits.
-- **Export Record / Import Record:** saves or loads a JSON file containing the ciphertext, algorithm, frame parameters, direction, encoding and bit length. The key is never included.
+- **Export Record / Export Results:** choose fields with checkboxes and download TXT or JSON. Only ciphertext is selected by default. Select the key and cipher settings for automatic restoration through **Import TXT / JSON**. **Load .txt file** loads a message, and **Download recovered .txt** restores its original bytes after decryption.
 - **Wrong keys:** a stream cipher cannot detect a wrong key. If the output is not valid UTF-8, the app shows the recovered bytes as hex and explains why.
 
 Encrypt and Decrypt accept up to 16 KiB per message.
@@ -196,7 +196,7 @@ S[i], S[j] = S[j], S[i]
 keystream_byte = S[(S[i] + S[j]) % 256]
 ```
 
-**Encryption and decryption are the same operation:** each byte is XORed with a keystream byte. Keys may be 1 to 256 bytes, entered as `utf-8` text or `hex`. No padding is ever added. Each operation starts from a freshly initialized state.
+**Encryption and decryption are the same operation:** each byte is XORed with a keystream byte. Keys may be 1 to 256 bytes, entered as `utf-8` text or `hex`. The cipher itself adds no padding; input normalization may add leading zeros with a visible warning before encryption. Each operation starts from a freshly initialized state.
 
 ## 9. A5/1 explained
 
@@ -304,7 +304,7 @@ All POST endpoints take and return JSON. Errors look like `{"error": {"code", "m
 
 Status codes are 400 for invalid input, 404, 405, 413 for oversized requests and 415 for a non-JSON content type. Unexpected errors return a generic 500 message with no internal details.
 
-**Privacy:** verified accounts save complete experiments to private Firestore history: key, plaintext, ciphertext, keystream, cipher settings, title, and server timestamp. Anyone who can access the account can read and decrypt its saved experiments. JSON exports include the same sensitive details. Guest encryptions are not saved automatically. Cipher API requests are not logged and responses use `Cache-Control: no-store`. Firestore rules require a verified email and matching account owner; unexpected fields and changes to original experiment data are rejected.
+**Privacy:** verified accounts save complete experiments to private Firestore history: key, plaintext, ciphertext, keystream, cipher settings, title, and server timestamp. Anyone who can access the account can read and decrypt its saved experiments. TXT/JSON exports include only checked fields; the default is ciphertext only. Keys, plaintext, and keystreams are opt-in for each download. Guest encryptions are not saved automatically. Cipher API requests are not logged and responses use `Cache-Control: no-store`. Firestore rules require a verified email and matching account owner; unexpected fields and changes to original experiment data are rejected.
 
 ## 14. Security limitations
 
@@ -376,6 +376,32 @@ On macOS, if port 5000 is occupied, start locally with:
 - Five live sign-up attempts with intentionally incomplete password requirements were rejected by Firebase; no live test accounts were created.
 - Isolated browser tests verified email resend, the unverified state, one-time verification, refreshed access, RC4/A5/1 automatic saves, persistence after reload, exact key restoration, decryption, and clearing sensitive fields on sign-out. The A5/1 example retained 114 meaningful bits and COUNT 308. See `artifacts/full-history-verified.png`.
 - The live Firebase password policy and verified-owner Firestore rules are published. Actual inbox delivery still needs the recipient to check their email; emulator tests do not deliver real mail.
-- The Python suite has 147 passing tests and the same two pre-existing Base64-padding failures (`test_invalid_padding` and the `QUJD=` case in `test_ciphertext_validation`).
+- At that stage, the Python suite had two Base64-padding failures. These are resolved by the November 28 input-normalization changes below.
 
 For an isolated manual browser test, start `npx firebase emulators:start --only auth,firestore --project demo-stream-cipher`, then run `PYTHONPATH=. .venv/bin/python tests/browser_server.py` in another terminal and open `http://127.0.0.1:5002`. This test-only server bundles emulator support and substitutes demo configuration; the normal app has no emulator switch. Emulator verification messages are available through its local out-of-band-code endpoint. Stop both processes after testing.
+
+## 17. Input cleanup, text files, and selective exports
+
+Recoverable formatting is normalized in both the browser and the API before cipher validation. Warnings explain corrections, and successful operations replace the form values with the normalized input used for history/export. The API returns a `warnings` array of `{field, message}` objects; it never returns the submitted key.
+
+| Input | Correction |
+|---|---|
+| Hex with `0x` prefixes, spaces, colons, commas, hyphens, or underscores between groups | Remove recognized formatting and use uppercase hex |
+| Odd hex, such as `ABC` | Add one **leading** zero: `0ABC` (two bytes); never right-pad |
+| RC4 binary input such as `101` | Add leading zero bits to a full byte: `00000101` |
+| A5/1 binary input | Preserve its exact meaningful bit length |
+| Base64 missing/excess terminal `=` padding or URL-safe alphabet | Normalize padding and alphabet, then strictly validate |
+| COUNT/FN/bit length with underscore digit separators | Remove digit separators, then validate range |
+
+Unknown characters, missing messages/keys, invalid key lengths after normalization, unsupported ciphers/formats, out-of-range frame values, inconsistent meaningful bit lengths, nonzero discarded padding bits, and size limits remain blocking errors. No unknown characters are stripped, data truncated, keys generated, or frame values guessed to bypass an error. A5/1 still needs 16 hex digits after normalization (a 15-digit key can receive the one leading zero). Leading-zero correction changes the represented input; the warning explicitly says how.
+
+**Load .txt file** reads a file into Encrypt, up to 16 KiB. UTF-8 text preserves Unicode, spaces, BOM and line breaks. Non-UTF-8 files, NUL bytes, and CR/CRLF line endings load as hex so a textarea cannot silently alter the original bytes. **Download recovered .txt** writes the decrypted bytes directly, allowing exact recovery of these files. Non-byte-aligned A5/1 output is exported as selected fields instead of pretending to be a byte-complete text file.
+
+**Export Record / Export Results** opens the same field chooser for encryption, decryption, and saved history. It supports TXT and JSON, a preview, Select all, and Ciphertext only. Fields include ciphertext in hex/Base64/binary, key, keystream, plaintext/recovered message, cipher settings (including bit length), and saved title/date when available. Only ciphertext (hex) starts checked. Empty selections cannot be downloaded.
+
+- Ciphertext-only TXT contains only the hex string; ciphertext-only JSON is `{"ciphertext":"..."}`.
+- TXT with multiple fields uses a `EECE455 EXPORT v1` header followed by one named JSON value per line, so embedded line breaks and quotes survive import. JSON uses the selected field names directly.
+- **Import TXT / JSON** supports new exports and legacy ciphertext records. Include cipher settings and a key to restore them automatically. Partial exports explicitly warn about missing information and clear any stale key. Raw TXT ciphertext uses the form's selected hex/Base64 format. Exports without ciphertext cannot be used for decryption.
+- A5/1 ciphertext-only downloads omit frame settings and meaningful bit length; retain those separately or select the settings field. A partial-bit binary export cannot be interpreted as RC4 ciphertext.
+
+Verification: `python -m unittest discover -s tests` passes 157 tests; `npm test` passes 18 tests, including all 255 nonempty export-field combinations, shared browser/server normalization fixtures, file limits and exact byte preservation. Browser checks covered odd-hex warnings, ciphertext-only TXT, selected JSON fields, imported decryption, a byte-for-byte Unicode/CRLF file round trip, and A5/1 TXT import with all 114 meaningful bits. See `artifacts/selectable-export.png`.

@@ -1,6 +1,8 @@
 import { el } from './dom.js';
 import { historyRecord, historyDetails } from './history_record.js';
 import { validPassword, PASSWORD_HELP } from './password_policy.js';
+import {exportData} from './export_data.js';
+import {openExport, closeExport} from './export_dialog.js';
 
 let sdk, auth, db, user = null, startup;
 const observers = new Set();
@@ -211,9 +213,7 @@ export function initAccount(state) {
     } });
     const download = el('button', { type: 'button', className: 'btn', text: 'Export Record', onclick: () => {
       if (user?.uid !== uid) return;
-      const url = URL.createObjectURL(new Blob([JSON.stringify({...record, ...(details ? {details} : {})}, null, 2)], {type: 'application/json'}));
-      const link = el('a', { href: url, download: `${record.algorithm}-encryption-record.json` });
-      document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      openExport(exportData(record,details,{title:data.title,createdAt:data.createdAt?.toDate?.().toISOString() || null}),`${record.algorithm}-history`);
     } });
     const remove = el('button', { type: 'button', className: 'btn danger-button', text: 'Delete', onclick: async () => {
       if (!confirm('Permanently delete this saved encryption? Export it first if you need a copy.')) return;
@@ -269,6 +269,7 @@ export function initAccount(state) {
   more.addEventListener('click', () => loadHistory(true));
   state.subscribe((change) => { if (change === 'view' && state.view === 'history') loadHistory(); });
   onAccountChange((next) => {
+    closeExport();
     clearHistory();
     password.value = '';
     document.getElementById('account-name').textContent = next?.email || 'Guest session';

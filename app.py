@@ -17,6 +17,7 @@ from werkzeug.exceptions import HTTPException
 from algorithms.encoding_utils import InputValidationError
 from services.cipher_service import MAX_DIRECT_BYTES, decrypt, encrypt
 from services.examples import get_examples
+from services.input_normalization import normalize_payload
 from services.trace_service import (
     DEFAULT_PAGE_STEPS,
     MAX_PAGE_STEPS,
@@ -53,6 +54,14 @@ def create_app() -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     app.json.ensure_ascii = False
     app.json.sort_keys = False
+
+    def cipher_response(operation):
+        payload, warnings = normalize_payload(_json_body())
+        try:
+            result = operation(payload)
+        except InputValidationError as error:
+            return jsonify(error={"code": "invalid_input", "message": error.message, "field": error.field}, warnings=warnings), 400
+        return jsonify({**result, "warnings": warnings})
 
     @app.after_request
     def add_headers(response):
@@ -114,15 +123,15 @@ def create_app() -> Flask:
 
     @app.post("/api/encrypt")
     def api_encrypt():
-        return jsonify(encrypt(_json_body()))
+        return cipher_response(encrypt)
 
     @app.post("/api/decrypt")
     def api_decrypt():
-        return jsonify(decrypt(_json_body()))
+        return cipher_response(decrypt)
 
     @app.post("/api/visualize")
     def api_visualize():
-        return jsonify(build_visualization(_json_body()))
+        return cipher_response(build_visualization)
 
     @app.post("/api/simplified-rc4")
     def api_simplified_rc4():
