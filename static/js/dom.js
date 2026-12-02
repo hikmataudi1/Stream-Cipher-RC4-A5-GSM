@@ -44,6 +44,30 @@ export function toHex2(value) {
   return value.toString(16).toUpperCase().padStart(2, "0");
 }
 
+// A uniformly random whole number from 0 to limit - 1, from the browser's secure generator.
+// Values that would make some results more likely than others are drawn again.
+export function randomBelow(limit) {
+  const range = 2 ** 32;
+  const accept = range - (range % limit);
+  for (;;) {
+    const [value] = crypto.getRandomValues(new Uint32Array(1));
+    if (value < accept) return value % limit;
+  }
+}
+
+const COUNT_VALUES = 2 ** 22;
+const FRAME_NUMBERS = 26 * 51 * 2048;
+
+// A random 22-bit COUNT, written in hex like the reference vector (0x134).
+export function randomCount() {
+  return `0x${randomBelow(COUNT_VALUES).toString(16).toUpperCase().padStart(6, "0")}`;
+}
+
+// A random GSM TDMA frame number, 0 to 2715647.
+export function randomFrameNumber() {
+  return String(randomBelow(FRAME_NUMBERS));
+}
+
 const KEY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const RANDOM_KEY_BYTES = { a51: 8, rc4: 16 };
 

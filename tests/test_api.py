@@ -360,6 +360,102 @@ class ExampleTests(ApiTestCase):
         self.assertGreater(result["segment_count"], 1)
 
 
+class BinaryDecryptTests(ApiTestCase):
+    def test_a51_binary_round_trip_keeps_exact_bits(self):
+        bits = "1011001110001"
+        encrypted = self.post("/api/encrypt", {**A51_FIELDS, "plaintext": bits, "input_format": "binary"}).get_json()
+        decrypted = self.post(
+            "/api/decrypt",
+            {**A51_FIELDS, "ciphertext": encrypted["ciphertext"]["binary"], "ciphertext_encoding": "binary"},
+        ).get_json()
+        self.assertEqual(decrypted["recovered"]["binary"], bits)
+        self.assertEqual(decrypted["ciphertext"]["encoding"], "binary")
+
+    def test_text_round_trip_through_binary(self):
+        for fields in (RC4_FIELDS, A51_FIELDS):
+            with self.subTest(algorithm=fields["algorithm"]):
+                encrypted = self.post("/api/encrypt", {**fields, "plaintext": "Hello GSM"}).get_json()
+                spaced = " ".join(encrypted["ciphertext"]["binary"][i:i + 8] for i in range(0, encrypted["ciphertext"]["bit_length"], 8))
+                decrypted = self.post("/api/decrypt", {**fields, "ciphertext": spaced, "ciphertext_encoding": "binary"}).get_json()
+                self.assertEqual(decrypted["recovered"]["text"], "Hello GSM")
+
+    def test_binary_validation(self):
+        self.assert_error(self.post("/api/decrypt", {**RC4_FIELDS, "ciphertext": "1011", "ciphertext_encoding": "binary"}), 400, "ciphertext")
+        self.assert_error(self.post("/api/decrypt", {**A51_FIELDS, "ciphertext": "10201", "ciphertext_encoding": "binary"}), 400, "ciphertext")
+        self.assert_error(
+            self.post("/api/decrypt", {**A51_FIELDS, "ciphertext": "10101", "ciphertext_encoding": "binary", "bit_length": 4}),
+            400,
+            "bit_length",
+        )
+
+
+class LearnDemoTests(ApiTestCase):
+    def test_rc4_teaching_includes_keystream(self):
+        from algorithms import rc4
+
+        result = self.post("/api/simplified-rc4", {"key": [2, 7, 5]}).get_json()
+        self.assertEqual(len(result["steps"]), 8)
+        self.assertEqual(len(result["prga"]), 4)
+        self.assertEqual(result["keystream"], rc4.simplified_prga(rc4.simplified_ksa([2, 7, 5], 8), 4, 8))
+        self.assertEqual(sorted(result["shuffled"]), list(range(8)))
+        self.assertTrue(all(step["explanation"] for step in result["steps"] + result["prga"]))
+
+    def test_a51_teaching_follows_majority_rule(self):
+        result = self.post("/api/simplified-a51", {"registers": [0b10110, 0b011010, 0b1001101], "letter": "A"}).get_json()
+        self.assertIn("Not Standard A5/1", result["label"])
+        self.assertEqual(len(result["steps"]), 8)
+        for step in result["steps"]:
+            self.assertGreaterEqual(sum(step["moved"]), 2)
+            for bit, moved in zip(step["clock_bits"], step["moved"]):
+                self.assertEqual(moved, bit == step["majority"])
+            for before, after, moved in zip(step["before"], step["after"], step["moved"]):
+                if not moved:
+                    self.assertEqual(before, after)
+        for previous, current in zip(result["steps"], result["steps"][1:]):
+            self.assertEqual(previous["after"], current["before"])
+        keystream = int("".join(map(str, result["keystream"])), 2)
+        self.assertEqual(int(result["ciphertext_bits"], 2), ord("A") ^ keystream)
+
+    def test_a51_teaching_validation(self):
+        self.assert_error(self.post("/api/simplified-a51", {"registers": [1, 2]}), 400, "registers")
+        self.assert_error(self.post("/api/simplified-a51", {"registers": [32, 1, 1]}), 400, "registers")
+        self.assert_error(self.post("/api/simplified-a51", {"letter": "AB"}), 400, "letter")
+        self.assert_error(self.post("/api/simplified-a51", {"letter": "é"}), 400, "letter")
+
+    def test_rc4_bias_counts(self):
+        result = self.post("/api/attacks/rc4-bias", {"trials": 1000, "position": 2}).get_json()
+        self.assertEqual(len(result["counts"]), 256)
+        self.assertEqual(sum(result["counts"]), 1000)
+        self.assertAlmostEqual(result["expected"], 1000 / 256)
+        self.assertEqual(result["zero_count"], result["counts"][0])
+        self.assert_error(self.post("/api/attacks/rc4-bias", {"trials": 999999}), 400, "trials")
+        self.assert_error(self.post("/api/attacks/rc4-bias", {"position": 4}), 400, "position")
+
+    def test_a51_brute_force_recovers_key_and_message(self):
+        result = self.post("/api/attacks/a51-brute-force", {"unknown_bits": 8, "message": "HELO, meet at gate 7"}).get_json()
+        self.assertTrue(result["key_matches"])
+        self.assertEqual(result["recovered_key"], result["secret_key"])
+        self.assertEqual(result["recovered_message"], "HELO, meet at gate 7")
+        self.assertEqual(result["known_plaintext"], "HELO")
+        self.assertLessEqual(result["tried"], 256)
+
+    def test_a51_brute_force_known_keystream_is_real(self):
+        from algorithms import a51
+        from algorithms.encoding_utils import bytes_to_bits
+
+        result = self.post("/api/attacks/a51-brute-force", {"unknown_bits": 8, "message": "HELO world"}).get_json()
+        frame = a51.generate_frame(bytes.fromhex(result["secret_key"]), int(result["count_hex"], 16))
+        self.assertEqual(result["known_keystream"], "".join(map(str, frame.downlink[:32])))
+        cipher_bits = bytes_to_bits(bytes.fromhex(result["ciphertext_hex"]))
+        plain_bits = bytes_to_bits(b"HELO world")
+        self.assertEqual([c ^ p for c, p in zip(cipher_bits, plain_bits)], frame.downlink[: len(plain_bits)])
+
+    def test_a51_brute_force_validation(self):
+        self.assert_error(self.post("/api/attacks/a51-brute-force", {"unknown_bits": 9}), 400, "unknown_bits")
+        self.assert_error(self.post("/api/attacks/a51-brute-force", {"unknown_bits": 30}), 400, "unknown_bits")
+        self.assert_error(self.post("/api/attacks/a51-brute-force", {"message": "HELO"}), 400, "message")
+
+
 class FrontendContractTests(ApiTestCase):
     """The JavaScript has no test runner here, so check its contract with the backend statically."""
 
@@ -381,7 +477,7 @@ class FrontendContractTests(ApiTestCase):
         page = self.client.get("/").get_data(as_text=True)
         for name in ("rc4_key", "key_encoding", "a51_key", "count_mode", "count", "fn", "direction", "plaintext", "input_format", "ciphertext", "ciphertext_encoding", "bit_length"):
             self.assertIn(f'name="{name}"', page)
-        for script in ("step_controls.js", "visualization_mode.js", "direct_mode.js", "tour.js"):
+        for script in ("step_controls.js", "visualization_mode.js", "direct_mode.js", "tour.js", "learn_mode.js", "attack_demos.js"):
             for element_id in re.findall(r'getElementById\("([\w-]+)"\)', self.read(f"static/js/{script}")):
                 self.assertIn(f'id="{element_id}"', page, f"{script}: {element_id}")
 
@@ -394,6 +490,13 @@ class FrontendContractTests(ApiTestCase):
         self.assertIn('<option value="hex">hex</option>', page)
         self.assertNotIn('data-set-view="visualize"', page)
         self.assertEqual(page.count("data-random-key"), 2)
+        self.assertEqual(page.count("data-random-count"), 1)
+        self.assertEqual(page.count("data-random-fn"), 1)
+        self.assertIn('<option value="binary">Binary</option>', page)
+        learn = page[page.index('id="view-learn"'):]
+        for panel in ("teach-rc4", "teach-a51", "attack-reuse", "attack-flip", "attack-bias", "attack-brute"):
+            self.assertIn(f'id="{panel}"', learn, panel)
+        self.assertNotIn('id="toy-rc4"', page)
         tour = self.read("static/js/tour.js")
         for target in re.findall(r'target: "([\w-]+)"', tour):
             self.assertIn(f'data-tour="{target}"', page, target)

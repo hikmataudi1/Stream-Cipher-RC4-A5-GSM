@@ -31,8 +31,11 @@ async function request(path, options = {}) {
   return body;
 }
 
+// Teaching and attack demos send fixed-shape data, so cipher input normalization does not apply.
+const RAW_PATHS = new Set(["/api/simplified-rc4", "/api/simplified-a51", "/api/attacks/rc4-bias", "/api/attacks/a51-brute-force"]);
+
 async function post(path, payload) {
-  const normalized = path === '/api/simplified-rc4' ? {payload, warnings: []} : normalizePayload(payload);
+  const normalized = RAW_PATHS.has(path) ? {payload, warnings: []} : normalizePayload(payload);
   // Keep the caller's snapshot aligned with the bytes used for history and export.
   Object.assign(payload, normalized.payload);
   try {
@@ -54,5 +57,8 @@ export const api = {
   decrypt: (payload) => post("/api/decrypt", payload),
   visualize: (payload) => post("/api/visualize", payload),
   simplifiedRc4: (payload) => post("/api/simplified-rc4", payload),
+  simplifiedA51: (payload) => post("/api/simplified-a51", payload),
+  rc4Bias: (payload) => post("/api/attacks/rc4-bias", payload),
+  a51BruteForce: (payload) => post("/api/attacks/a51-brute-force", payload),
   examples: () => request("/api/examples"),
 };

@@ -8,6 +8,7 @@
 import { api } from "./api.js";
 import { initDirectMode } from "./direct_mode.js";
 import { initTour } from "./tour.js";
+import { initLearnMode } from "./learn_mode.js";
 import { initVisualizationMode } from "./visualization_mode.js";
 import { initAccount } from "./account.js";
 
@@ -83,6 +84,7 @@ async function main() {
 
   initDirectMode(state);
   initVisualizationMode(state);
+  initLearnMode(state);
 }
 
 main();

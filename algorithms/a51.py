@@ -133,7 +133,7 @@ class CryptResult:
 
 def parity(value: int) -> int:
     """XOR of all the bits of ``value``."""
-    return bin(value).count("1") & 1
+    return value.bit_count() & 1
 
 
 def get_bit(value: int, position: int) -> int:
@@ -191,6 +191,23 @@ def fn_components(fn: int) -> tuple[int, int, int]:
     return fn // (26 * 51), fn % 26, fn % 51
 
 
+def majority_clock(
+    values: tuple[int, int, int], specs: tuple[RegisterSpec, RegisterSpec, RegisterSpec] = REGISTERS
+) -> tuple[tuple[int, int, int], tuple[int, int, int], int, tuple[bool, bool, bool]]:
+    """One majority-controlled clock of any three registers.
+
+    Returns the new register values, the clocking bits read before the clock, the majority
+    and which registers moved. The real cipher and the small teaching registers share it.
+    """
+    controls = tuple(get_bit(value, spec.clock_bit) for value, spec in zip(values, specs))
+    maj = majority(*controls)
+    moved = tuple(bit == maj for bit in controls)
+    new_values = tuple(
+        clock_register(value, spec) if advance else value for value, spec, advance in zip(values, specs, moved)
+    )
+    return new_values, controls, maj, moved
+
+
 class A51:
     """The three registers and their clocking rules."""
 
@@ -215,15 +232,7 @@ class A51:
 
     def clock_majority(self) -> tuple[bool, bool, bool]:
         """Normal clock: only registers whose control bit equals the majority advance."""
-        c1, c2, c3 = self.clock_bits()
-        maj = majority(c1, c2, c3)
-        moved = (c1 == maj, c2 == maj, c3 == maj)
-        if moved[0]:
-            self.r1 = clock_register(self.r1, R1)
-        if moved[1]:
-            self.r2 = clock_register(self.r2, R2)
-        if moved[2]:
-            self.r3 = clock_register(self.r3, R3)
+        (self.r1, self.r2, self.r3), _, _, moved = majority_clock(self.registers)
         return moved
 
     def inject(self, bit: int) -> None:

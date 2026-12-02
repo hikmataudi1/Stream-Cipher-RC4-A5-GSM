@@ -155,10 +155,12 @@ def parse_plaintext(
 
 def parse_ciphertext(payload: dict, algorithm: str) -> tuple[bytes, int, str]:
     """Return (packed bytes, exact bit length, encoding)."""
-    encoding = _choice_field(payload, "ciphertext_encoding", "Ciphertext format", ("hex", "base64"), "hex")
+    encoding = _choice_field(payload, "ciphertext_encoding", "Ciphertext format", ("hex", "base64", "binary"), "hex")
     raw = _string_field(payload, "ciphertext", "The ciphertext", required=False)
     if not raw.strip():
         raise InputValidationError("Enter the ciphertext to decrypt.", "ciphertext")
+    if encoding == "binary":
+        return _binary_ciphertext(payload, raw, algorithm)
     if encoding == "hex":
         data = parse_hex(raw, "ciphertext", "Hexadecimal ciphertext")
     else:
@@ -169,6 +171,25 @@ def parse_ciphertext(payload: dict, algorithm: str) -> tuple[bytes, int, str]:
         raise InputValidationError(f"The ciphertext is too long. The limit here is {MAX_DIRECT_BYTES} bytes.",
                                    "ciphertext")
     return data, _ciphertext_bit_length(payload, data, algorithm), encoding
+
+
+def _binary_ciphertext(payload: dict, raw: str, algorithm: str) -> tuple[bytes, int, str]:
+    """Binary input states every bit, so its length is the meaningful bit length."""
+    bits = parse_binary(raw, "ciphertext", "Binary ciphertext")
+    if not bits:
+        raise InputValidationError("Enter the ciphertext to decrypt.", "ciphertext")
+    if algorithm == "rc4" and len(bits) % 8:
+        raise InputValidationError("RC4 ciphertext is whole bytes, so binary input must be a multiple of 8 bits.",
+                                   "ciphertext")
+    if len(bits) > MAX_DIRECT_BYTES * 8:
+        raise InputValidationError(f"The ciphertext is too long. The limit here is {MAX_DIRECT_BYTES} bytes.",
+                                   "ciphertext")
+    stated = payload.get("bit_length")
+    if stated not in (None, "") and parse_int(stated, "bit_length", "The meaningful bit length", 1, len(bits)) != len(bits):
+        raise InputValidationError(
+            "Binary ciphertext already shows every bit, so leave Meaningful bits blank.", "bit_length"
+        )
+    return bits_to_bytes(bits), len(bits), "binary"
 
 
 def _ciphertext_bit_length(payload: dict, data: bytes, algorithm: str) -> int:

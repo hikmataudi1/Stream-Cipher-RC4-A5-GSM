@@ -24,8 +24,10 @@ from services.trace_service import (
     MAX_TRACE_A51_BYTES,
     MAX_TRACE_RC4_BYTES,
     build_visualization,
+    simplified_a51,
     simplified_rc4,
 )
+from services.attack_service import a51_brute_force, rc4_bias
 
 # The Windows registry can map .js to text/plain, which makes browsers refuse ES modules.
 mimetypes.add_type("text/javascript", ".js")
@@ -136,6 +138,18 @@ def create_app() -> Flask:
     @app.post("/api/simplified-rc4")
     def api_simplified_rc4():
         return jsonify(simplified_rc4(_json_body()))
+
+    @app.post("/api/simplified-a51")
+    def api_simplified_a51():
+        return jsonify(simplified_a51(_json_body()))
+
+    @app.post("/api/attacks/rc4-bias")
+    def api_rc4_bias():
+        return jsonify(rc4_bias(_json_body()))
+
+    @app.post("/api/attacks/a51-brute-force")
+    def api_a51_brute_force():
+        return jsonify(a51_brute_force(_json_body()))
 
     return app
 

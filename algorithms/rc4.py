@@ -141,6 +141,26 @@ def rc4_crypt(key: bytes, data: bytes) -> bytes:
     return RC4(key).process(data)
 
 
+def simplified_prga(
+    state: list[int], length: int, size: int = 8, on_step: Callable[[PrgaStep], None] | None = None
+) -> list[int]:
+    """Teaching-only PRGA over a small array, modulo ``size``. This is NOT standard RC4."""
+    S = state
+    i = j = 0
+    output = []
+    for index in range(length):
+        previous_i, previous_j = i, j
+        i = (i + 1) % size
+        j = (j + S[i]) % size
+        s_i, s_j = S[i], S[j]
+        S[i], S[j] = S[j], S[i]
+        t = (S[i] + S[j]) % size
+        output.append(S[t])
+        if on_step:
+            on_step(PrgaStep(index, previous_i, i, previous_j, j, s_i, s_j, t, S[t], tuple(S)))
+    return output
+
+
 def simplified_ksa(
     key: list[int], size: int = 8, on_step: Callable[[KsaStep], None] | None = None
 ) -> list[int]:

@@ -875,6 +875,111 @@ details p { margin-top: 7px; color: var(--ink-soft); font-size: 0.94rem; }
 
 details p + p { margin-top: 5px; }
 
+/* ---------- Learn: miniature walkthroughs ---------- */
+
+.learn-section-head { margin: 26px 0 12px; }
+.section-title { font-size: 1.15rem; letter-spacing: 0.06em; }
+.learn-section-head .muted { margin-top: 2px; }
+
+.teach-panel { margin-bottom: 14px; border-top-color: var(--accent); }
+.tag-warn { border-color: var(--rust); color: var(--rust); }
+.teach-intro { color: var(--ink-soft); max-width: 900px; margin-bottom: 12px; }
+
+.teach-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 0; }
+.teach-controls label { margin: 0; }
+.teach-controls input[type="text"] { width: 160px; }
+.teach-controls select { width: auto; }
+.letter-input { width: 56px !important; text-align: center; font-size: 1.1rem; }
+
+.teach-stage { padding: 12px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.teach-phase { font-weight: 700; color: var(--accent-dark); margin-bottom: 10px; }
+.teach-explain { font-size: 1.05rem; margin-top: 10px; max-width: 900px; }
+.teach-output { margin-top: 10px; color: var(--ink-soft); }
+.teach-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+
+.toy-registers { display: grid; gap: 10px; margin-bottom: 10px; }
+.toy-register { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; transition: opacity 160ms ease; }
+.toy-register.is-still { opacity: 0.5; }
+.toy-register-name { width: 32px; font-weight: 800; font-size: 1.1rem; color: var(--tone); }
+.toy-register-status { font-size: 0.82rem; font-weight: 700; color: var(--tone); text-transform: uppercase; letter-spacing: 0.04em; }
+.toy-bits { display: flex; gap: 4px; }
+.tbit-wrap { display: grid; justify-items: center; gap: 2px; }
+.tbit-index { font: 500 0.7rem var(--mono); color: var(--ink-faint); }
+
+.tbit {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 42px;
+  padding: 0;
+  border: 1.5px solid var(--rule-strong);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 700 1.2rem var(--mono);
+}
+button.tbit { cursor: pointer; }
+button.tbit:hover { background: var(--mark); }
+.tbit.on { background: color-mix(in srgb, var(--tone) 26%, var(--sheet)); }
+.tbit.is-tap { border: 2.5px solid var(--blue); }
+.tbit.is-output { border: 3px solid var(--green); }
+.tbit.is-clock { border: 3.5px solid var(--ink); }
+
+/* ---------- Learn: attack demos ---------- */
+
+.attack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: 14px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+.attack-panel { border-top-color: var(--red); }
+.attack-panel > p { margin-bottom: 10px; }
+.attack-panel h3 { margin: 14px 0 4px; }
+.attack-result { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+
+.xor-table { display: grid; gap: 4px; margin-bottom: 10px; }
+.xor-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 9px;
+  background: var(--well);
+  font-size: 0.92rem;
+}
+.xor-row span:first-child { color: var(--ink-soft); font-family: var(--font); font-weight: 600; }
+.xor-row span:last-child { overflow-wrap: anywhere; }
+.xor-row.is-key { background: #fff1c2; }
+.xor-row.is-good span:last-child { color: var(--green); font-weight: 700; }
+.xor-row.is-bad span:last-child { color: var(--red); font-weight: 700; }
+
+.verdict { padding: 9px 12px; border-left: 4px solid var(--red); background: #fbe9e5; color: #5f1510; }
+.received { font-size: 1.05rem; font-weight: 700; margin-bottom: 10px; overflow-wrap: anywhere; }
+
+.crib-line { margin: 8px 0 10px; padding: 8px 11px; background: var(--well); overflow-wrap: anywhere; }
+.crib-line:empty { display: none; }
+.crib-line.is-good { border-left: 4px solid var(--green); }
+.crib-line.is-bad { border-left: 4px solid var(--rule-strong); color: var(--ink-soft); }
+
+.bias-chart { margin-bottom: 10px; overflow-x: auto; }
+.bias-svg { display: block; width: 100%; min-width: 520px; height: auto; }
+.bias-svg .bar { fill: var(--rule-strong); }
+.bias-svg .bar-zero { fill: var(--rust); }
+.bias-svg .axis { stroke: var(--ink); stroke-width: 1.5; }
+.bias-svg .expected { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.bias-svg .chart-label { fill: var(--ink-soft); font: 12px var(--mono); }
+.bias-svg .chart-note { fill: var(--accent-dark); font: 600 12px var(--font); }
+.bias-svg .chart-zero { fill: var(--rust); font-weight: 700; }
+
+/* The meaningful-bits field does not apply to binary ciphertext. */
+.field.is-off { opacity: 0.45; }
+
+@media (max-width: 560px) {
+  .attack-grid { grid-template-columns: minmax(0, 1fr); }
+  .tbit { width: 34px; height: 38px; font-size: 1.05rem; }
+  .xor-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
 /* ---------- Guided tour ---------- */
 
 [data-tour] { scroll-margin-top: 24px; }

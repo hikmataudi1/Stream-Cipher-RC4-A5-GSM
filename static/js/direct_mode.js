@@ -13,6 +13,8 @@ import {
   copyButton,
   el,
   populateExamples,
+  randomCount,
+  randomFrameNumber,
   randomKey,
   readCipherFields,
   showFormError,
@@ -170,7 +172,7 @@ function renderDecryptResult(target, result, request) {
   target.append(
     outputRow("Recovered bytes (hexadecimal)", recovered.hex),
     outputRow("Recovered bits (binary)", recovered.binary, { tall: true }),
-    outputRow(`Original ciphertext (${result.ciphertext.encoding === "base64" ? "Base64" : "hexadecimal"})`, result.ciphertext.encoding === "base64" ? result.ciphertext.base64 : result.ciphertext.hex),
+    outputRow(`Original ciphertext (${{ base64: "Base64", binary: "binary" }[result.ciphertext.encoding] || "hexadecimal"})`, result.ciphertext[result.ciphertext.encoding] ?? result.ciphertext.hex),
     outputRow(result.algorithm === "rc4" ? "Keystream (hexadecimal)" : "Keystream used (hexadecimal)", result.keystream.hex),
   );
   if (result.algorithm === "a51") {
@@ -296,6 +298,7 @@ export function initDirectMode(state) {
     const { request, result } = lastEncrypt;
     decryptForm.elements.ciphertext.value = result.ciphertext.hex;
     decryptForm.elements.ciphertext_encoding.value = "hex";
+    syncCiphertextFormat();
     decryptForm.elements.bit_length.value = result.ciphertext.padding_bits ? String(result.ciphertext.bit_length) : "";
     writeCipherFields(decryptForm, request.algorithm, request);
     clearFormError(decryptForm);
@@ -319,6 +322,27 @@ export function initDirectMode(state) {
       clear(encryptResult);
     });
   });
+
+  // COUNT and frame number buttons. Both modes get one, since either can be the input.
+  for (const [selector, name, make] of [["[data-random-count]", "count", randomCount], ["[data-random-fn]", "fn", randomFrameNumber]]) {
+    encryptForm.querySelector(selector)?.addEventListener("click", () => {
+      encryptForm.elements[name].value = make();
+      encryptForm.elements[name].removeAttribute("aria-invalid");
+      exampleSelect.value = "";
+      exampleNote.textContent = "";
+      clear(encryptResult);
+    });
+  }
+
+  // Binary ciphertext states every bit, so the meaningful-bits field only applies to hex and Base64.
+  const bitLengthField = document.getElementById("dec-bit-length-field");
+  const syncCiphertextFormat = () => {
+    const binary = decryptForm.elements.ciphertext_encoding.value === "binary";
+    bitLengthField.classList.toggle("is-off", binary);
+    decryptForm.elements.bit_length.disabled = binary;
+  };
+  decryptForm.elements.ciphertext_encoding.addEventListener("change", syncCiphertextFormat);
+  decryptForm.addEventListener("reset", () => window.setTimeout(syncCiphertextFormat));
 
   encryptForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -348,7 +372,7 @@ export function initDirectMode(state) {
       ciphertext: decryptForm.elements.ciphertext.value,
       ciphertext_encoding: decryptForm.elements.ciphertext_encoding.value,
     };
-    if (state.algorithm === "a51") request.bit_length = decryptForm.elements.bit_length.value;
+    if (state.algorithm === "a51" && request.ciphertext_encoding !== "binary") request.bit_length = decryptForm.elements.bit_length.value;
     submit(decryptForm, decryptResult, () => api.decrypt(request), (result) => {
       writeCipherFields(decryptForm,request.algorithm,request);
       decryptForm.elements.ciphertext.value = request.ciphertext;
@@ -433,6 +457,7 @@ export function initDirectMode(state) {
       clear(decryptResult); writeCipherFields(decryptForm,request.algorithm,request);
       decryptForm.elements.ciphertext.value=request.ciphertext;
       decryptForm.elements.ciphertext_encoding.value=request.ciphertext_encoding;
+      syncCiphertextFormat();
       decryptForm.elements.bit_length.value=String(request.bit_length ?? '');
       showFormWarnings(decryptForm,imported.warnings);
       const keyField = request.algorithm === 'rc4' ? decryptForm.elements.rc4_key : decryptForm.elements.a51_key;
@@ -453,6 +478,7 @@ export function initDirectMode(state) {
       showFormWarnings(decryptForm); importTicket++;
       decryptForm.elements.ciphertext.value = record.ciphertext;
       decryptForm.elements.ciphertext_encoding.value = record.encoding;
+      syncCiphertextFormat();
       decryptForm.elements.bit_length.value = String(record.bit_length);
       writeCipherFields(decryptForm, record.algorithm, {
         key: details?.key || '', key_encoding: record.key_encoding || 'hex', direction: record.direction,

@@ -51,13 +51,14 @@ EECE455_Project/
 ├── README.md
 ├── PRESENTATION_GUIDE.md
 ├── algorithms/                The ciphers. No Flask imports.
-│   ├── rc4.py                 KSA, PRGA, RC4 class, 8-element teaching KSA
-│   ├── a51.py                 Registers, clocking, key setup, frames, segments
+│   ├── rc4.py                 KSA, PRGA, RC4 class, 8-element teaching KSA and PRGA
+│   ├── a51.py                 Registers, majority clocking, key setup, frames, segments
 │   ├── xor_utils.py           XOR for bytes and bit lists
 │   └── encoding_utils.py      UTF-8, hex, Base64, bit packing, validation errors
 ├── services/
 │   ├── cipher_service.py      Input validation, encrypt and decrypt, records
-│   ├── trace_service.py       Step traces recorded from the algorithms
+│   ├── trace_service.py       Step traces and miniature teaching examples
+│   ├── attack_service.py      RC4 bias experiment and A5/1 short-key search
 │   └── examples.py            One-click examples
 ├── templates/index.html       The single page
 ├── static/
@@ -68,6 +69,8 @@ EECE455_Project/
 │       ├── dom.js             Shared DOM and form helpers
 │       ├── direct_mode.js     Encrypt and Decrypt panels, random keys
 │       ├── tour.js            Guided tour behind the Help button
+│       ├── learn_mode.js      Miniature RC4 and A5/1 walkthroughs
+│       ├── attack_demos.js    Interactive "why it is insecure" demos
 │       ├── visualization_mode.js   Trace setup and step paging
 │       ├── step_controls.js   Play, pause, jump, phases, speed, progress
 │       ├── rc4_visualization.js    Array grid, equations, XOR view
@@ -138,11 +141,25 @@ Other features:
 
 - **Help:** a short guided tour. It highlights each part of the page in turn, with **Next** to continue and **Skip** to leave. Esc also closes it.
 - **Random keys:** generated in the browser with `crypto.getRandomValues`. RC4 gets 16 bytes, written as hex or as letters and digits depending on the key encoding (`utf-8` or `hex`). A5/1 gets 8 bytes as 16 hex characters.
+- **Random COUNT and frame number (A5/1):** a uniformly random 22-bit COUNT (shown as hex) or a random TDMA frame number from 0 to 2715647. Decryption must use the same value; **Send to Decryption** copies it.
+- **Binary ciphertext:** Decrypt accepts hexadecimal, Base64 or binary. Binary input states every bit, so it needs no separate bit length.
 - **Input formats:** UTF-8 text, hex bytes or binary bits. Binary allows exact bit counts with A5/1, such as exactly 114 bits.
 - **Export Record / Export Results:** choose fields with checkboxes and download TXT or JSON. Only ciphertext is selected by default. Select the key and cipher settings for automatic restoration through **Import TXT / JSON**. **Load .txt file** loads a message, and **Download recovered .txt** restores its original bytes after decryption.
 - **Wrong keys:** a stream cipher cannot detect a wrong key. If the output is not valid UTF-8, the app shows the recovered bytes as hex and explains why.
 
 Encrypt and Decrypt accept up to 16 KiB per message.
+
+### Learn Your Algorithms
+
+The Learn page follows the RC4 / A5/1 switch and has three parts:
+
+- **See how it works:** a miniature version of the selected algorithm to step through with **Next** and **Previous**. *RC4 in miniature* shuffles 8 boxes with a short key (KSA), then produces four keystream values (PRGA), with a plain-English explanation of every step. *A5/1 in miniature* has registers of 5, 6 and 7 bits with the real majority rule. Click any bit to change the starting state, then watch eight clock cycles produce eight keystream bits that encrypt one letter. Both are labelled as simplified, and both come from Python functions that share the real ciphers' rules.
+- **Explanations:** expandable answers about stream ciphers, XOR, KSA, PRGA, LFSRs, majority clocking, the session key and COUNT.
+- **Why they're not secure:** real attacks scaled down to run in seconds.
+  1. *Reusing a keystream:* two messages under the same key give C₁ ⊕ C₂ = P₁ ⊕ P₂. Slide a guessed word along to read the other message (crib dragging), or recover it completely from one known message.
+  2. *Changing a message without the key:* XOR a change mask into the ciphertext and the receiver decrypts "PAY 900 TO EVE" in place of "PAY 100 TO BOB". Stream ciphers give no integrity.
+  3. *RC4 only, biased output:* thousands of random keys show RC4's second byte is 0 about twice as often as it should be (the Mantin–Shamir bias).
+  3. *A5/1 only, a 64-bit key is too short:* from 32 known plaintext bits, the real A5/1 key setup is run on every candidate for the last 8 to 14 key bits until the key is found, then the time for the full key space is estimated.
 
 ## 7. Following the steps
 
@@ -165,7 +182,7 @@ Encrypt and Decrypt accept up to 16 KiB per message.
 
 The steps always show encryption. Decryption uses the same keystream and the same XOR, with plaintext and ciphertext swapped.
 
-**RC4 phases:** Initial array → KSA (256 iterations) → Shuffled array → PRGA → XOR. An optional 8-element demonstration sits at the bottom of the page and is labelled as non-standard.
+**RC4 phases:** Initial array → KSA (256 iterations) → Shuffled array → PRGA → XOR. For a gentler start, see *RC4 in miniature* on the Learn page.
 
 **A5/1 phases:** Clear → Load key (64) → Load COUNT (22) → Initialized → Warm-up (100) → Keystream (228) → XOR.
 
@@ -292,9 +309,12 @@ All POST endpoints take and return JSON. Errors look like `{"error": {"code", "m
 |---|---|
 | `GET /` | The application |
 | `POST /api/encrypt` | Encrypt: `algorithm`, `key`, `plaintext`, `input_format`, plus the parameters below |
-| `POST /api/decrypt` | Decrypt: `algorithm`, `key`, `ciphertext`, `ciphertext_encoding`, optional `bit_length`, plus the parameters below |
+| `POST /api/decrypt` | Decrypt: `algorithm`, `key`, `ciphertext`, `ciphertext_encoding` (`hex`, `base64` or `binary`), optional `bit_length`, plus the parameters below |
 | `POST /api/visualize` | One page of a trace: the encrypt fields, plus `start` or `phase`, `count_steps`, `segment`, `include_summary` |
-| `POST /api/simplified-rc4` | The 8-element teaching example: `key` as a list of numbers |
+| `POST /api/simplified-rc4` | The 8-element teaching example: `key` as a list of numbers. Returns the KSA steps and four PRGA outputs |
+| `POST /api/simplified-a51` | The small-register teaching example: `registers` (three starting values) and one ASCII `letter` |
+| `POST /api/attacks/rc4-bias` | Counts each value of output byte `position` (1 to 3) over `trials` random keys (1,000 to 20,000) |
+| `POST /api/attacks/a51-brute-force` | Recovers the last `unknown_bits` (8, 10, 12 or 14) of a random A5/1 key from a `message` whose first 4 bytes are known |
 | `GET /api/examples` | The one-click examples |
 | `GET /api/limits` | Size limits |
 | `GET /api/health` | Health check |

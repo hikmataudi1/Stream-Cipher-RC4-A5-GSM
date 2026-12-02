@@ -30,6 +30,7 @@ MAX_PAGE_STEPS = 128
 DEFAULT_PAGE_STEPS = 64
 MAX_SIMPLIFIED_KEY_VALUES = 8
 SIMPLIFIED_SIZE = 8
+SIMPLIFIED_OUTPUTS = 4
 
 
 def build_visualization(payload: dict) -> dict:
@@ -237,17 +238,19 @@ def _rc4_trace(params: CipherParams, data: bytes) -> tuple[dict, list[dict]]:
 
 
 def simplified_rc4(payload: dict) -> dict:
-    """The 8-element teaching example. It is deliberately not standard RC4."""
-    raw = payload.get("key", [3, 1, 4])
+    """The 8-element teaching example: KSA, then a few PRGA outputs. It is not standard RC4."""
+    raw = payload.get("key", [2, 7, 5])
     if not isinstance(raw, list) or not raw or len(raw) > MAX_SIMPLIFIED_KEY_VALUES:
         raise InputValidationError(
             f"Enter between 1 and {MAX_SIMPLIFIED_KEY_VALUES} key values for the simplified example.", "key"
         )
     key = [parse_int(value, "key", "Each key value", 0, 255) for value in raw]
+    outputs = SIMPLIFIED_OUTPUTS
     steps: list[dict] = []
 
-    def on_step(step: rc4.KsaStep) -> None:
+    def on_ksa(step: rc4.KsaStep) -> None:
         total = step.previous_j + step.s_i + step.key_byte
+        same = step.i == step.j
         steps.append(
             {
                 "i": step.i,
@@ -261,16 +264,137 @@ def simplified_rc4(payload: dict) -> dict:
                     f"j = ({step.previous_j} + {step.s_i} + {step.key_byte}) mod {SIMPLIFIED_SIZE} = {total} mod "
                     f"{SIMPLIFIED_SIZE} = {step.j}"
                 ),
+                "explanation": (
+                    f"Shuffle step {step.iteration + 1} of {SIMPLIFIED_SIZE}. Add the old j ({step.previous_j}), "
+                    f"the value under i (S[{step.i}] = {step.s_i}) and the key value {step.key_byte} to get the new "
+                    f"j = {step.j}. "
+                    + ("i and j point at the same box, so nothing moves." if same
+                       else f"Swap the boxes at positions {step.i} and {step.j}.")
+                ),
             }
         )
 
-    rc4.simplified_ksa(key, SIMPLIFIED_SIZE, on_step)
+    state = rc4.simplified_ksa(key, SIMPLIFIED_SIZE, on_ksa)
+    shuffled = list(state)
+    prga: list[dict] = []
+
+    def on_prga(step: rc4.PrgaStep) -> None:
+        a, b = step.s_j, step.s_i
+        prga.append(
+            {
+                "index": step.index,
+                "i": step.i,
+                "j": step.j,
+                "t": step.t,
+                "output": step.keystream_byte,
+                "S": list(step.state),
+                "equation": (
+                    f"i = {step.i}, j = ({step.previous_j} + {step.s_i}) mod {SIMPLIFIED_SIZE} = {step.j}, "
+                    f"t = ({a} + {b}) mod {SIMPLIFIED_SIZE} = {step.t}, output = S[{step.t}] = {step.keystream_byte}"
+                ),
+                "explanation": (
+                    f"Output {step.index + 1} of {outputs}. Move i forward to {step.i}, move j by the value under i, "
+                    f"swap the two boxes, add their values to get t = {step.t}, and output the value in box "
+                    f"{step.t}: {step.keystream_byte}. The array keeps changing, so the next output differs."
+                ),
+            }
+        )
+
+    keystream = rc4.simplified_prga(state, outputs, SIMPLIFIED_SIZE, on_prga)
     return {
         "label": "Simplified Teaching Example — Not Standard RC4",
         "size": SIMPLIFIED_SIZE,
         "key": key,
         "initial": list(range(SIMPLIFIED_SIZE)),
         "steps": steps,
+        "shuffled": shuffled,
+        "prga": prga,
+        "keystream": keystream,
+    }
+
+
+# Teaching registers: the same majority rule and feedback idea as A5/1, at a size you can
+# follow by eye. They are NOT the real A5/1 registers.
+TOY_REGISTERS = (
+    a51.RegisterSpec("R1", 5, (2, 4), 2, 4),
+    a51.RegisterSpec("R2", 6, (4, 5), 2, 5),
+    a51.RegisterSpec("R3", 7, (3, 5, 6), 3, 6),
+)
+TOY_DEFAULT_STATE = (0b10110, 0b011010, 0b1001101)
+
+
+def simplified_a51(payload: dict) -> dict:
+    """Small-register teaching example of majority clocking. It is not standard A5/1."""
+    raw = payload.get("registers", list(TOY_DEFAULT_STATE))
+    if not isinstance(raw, list) or len(raw) != 3:
+        raise InputValidationError("Give a starting value for each of the three registers.", "registers")
+    values = tuple(
+        parse_int(value, "registers", f"The starting value of {spec.name}", 0, spec.mask)
+        for value, spec in zip(raw, TOY_REGISTERS)
+    )
+    letter = payload.get("letter", "A")
+    if not isinstance(letter, str) or len(letter) != 1 or not 32 <= ord(letter) < 127:
+        raise InputValidationError("Choose one plain ASCII character to encrypt.", "letter")
+
+    names = [spec.name for spec in TOY_REGISTERS]
+    steps: list[dict] = []
+    keystream: list[int] = []
+    for cycle in range(8):
+        before = values
+        values, controls, maj, moved = a51.majority_clock(values, TOY_REGISTERS)
+        outs = [a51.get_bit(value, spec.output_bit) for value, spec in zip(values, TOY_REGISTERS)]
+        bit = outs[0] ^ outs[1] ^ outs[2]
+        keystream.append(bit)
+        moving = [name for name, flag in zip(names, moved) if flag]
+        still = [name for name, flag in zip(names, moved) if not flag]
+        feedback = [
+            {
+                "register": spec.name,
+                "taps": [{"bit": tap, "value": a51.get_bit(old, tap)} for tap in spec.taps],
+                "result": a51.feedback_bit(old, spec),
+            }
+            for spec, old, flag in zip(TOY_REGISTERS, before, moved)
+            if flag
+        ]
+        steps.append(
+            {
+                "cycle": cycle,
+                "before": list(before),
+                "after": list(values),
+                "clock_bits": list(controls),
+                "majority": maj,
+                "moved": list(moved),
+                "feedback": feedback,
+                "output_bits": outs,
+                "keystream_bit": bit,
+                "explanation": (
+                    f"Cycle {cycle + 1} of 8. The clocking bits are {controls[0]}, {controls[1]} and {controls[2]}, "
+                    f"so the majority is {maj}. "
+                    + (f"{' and '.join(moving)} shift; {still[0]} stays still. " if still
+                       else "All three agree, so all three shift. ")
+                    + f"Then the top bits {outs[0]} ⊕ {outs[1]} ⊕ {outs[2]} give keystream bit {bit}."
+                ),
+            }
+        )
+
+    plain = ord(letter)
+    key_byte = int("".join(map(str, keystream)), 2)
+    cipher = plain ^ key_byte
+    return {
+        "label": "Simplified Teaching Example — Not Standard A5/1",
+        "registers": [
+            {"name": s.name, "length": s.length, "taps": list(s.taps), "clock_bit": s.clock_bit,
+             "output_bit": s.output_bit}
+            for s in TOY_REGISTERS
+        ],
+        "initial": list(values if not steps else steps[0]["before"]),
+        "steps": steps,
+        "keystream": keystream,
+        "letter": letter,
+        "plaintext_bits": f"{plain:08b}",
+        "keystream_bits": f"{key_byte:08b}",
+        "ciphertext_bits": f"{cipher:08b}",
+        "ciphertext_hex": f"{cipher:02X}",
     }
 
 

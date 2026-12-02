@@ -100,9 +100,14 @@ python app.py
 
 **Say:** We never pad the message. Longer messages reinitialize the cipher with the next COUNT. This is our documented educational convention, not GSM framing, which works on fixed radio bursts.
 
-### 12. Comparison and security limitations (1 min)
+### 12. Why they are not secure (2 min)
 
-**Show:** Learn Your Algorithms → the table and the security panel.
+**Show:** Learn Your Algorithms → *Why they're not secure*.
+
+**Do:**
+- *Reusing a keystream:* press **Encrypt both with the same key**. The rows C₁ ⊕ C₂ and P₁ ⊕ P₂ are identical. The guess `MEET` at position 0 reveals `ATTA` in the other message, and **The attacker learns all of message 1** recovers "ATTACK AT DAWN!".
+- *Changing a message without the key:* press **Intercept and modify**. The bank decrypts "PAY 900 TO EVE".
+- With RC4 selected, run the *biased output* experiment on the 2nd byte: the 0 bar is about twice as tall as the rest. With A5/1 selected, run the *short key* attack with 10 unknown bits.
 
 **Say:** Both ciphers are insecure today. RC4 is biased, and RFC 7465 prohibits it in TLS. A5/1 can be attacked with precomputed tables, and it only protects the radio link, not end to end. Keystream reuse would be fatal for either. This project is about understanding how they work.
 

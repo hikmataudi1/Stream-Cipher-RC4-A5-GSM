@@ -29,11 +29,17 @@
   </div>
   <div class="field" data-count-field="count">
     <label for="{{ prefix }}-count">COUNT</label>
-    <input id="{{ prefix }}-count" name="count" type="text" class="mono" autocomplete="off" spellcheck="false" placeholder="0x134">
+    <div class="input-row">
+      <input id="{{ prefix }}-count" name="count" type="text" class="mono grow" autocomplete="off" spellcheck="false" placeholder="0x134">
+      {% if random %}<button type="button" class="btn" data-random-count title="Generate a random 22-bit COUNT">Random</button>{% endif %}
+    </div>
   </div>
   <div class="field" data-count-field="fn" hidden>
     <label for="{{ prefix }}-fn">Frame number (FN)</label>
-    <input id="{{ prefix }}-fn" name="fn" type="text" class="mono" autocomplete="off" spellcheck="false" placeholder="0 to 2715647">
+    <div class="input-row">
+      <input id="{{ prefix }}-fn" name="fn" type="text" class="mono grow" autocomplete="off" spellcheck="false" placeholder="0 to 2715647">
+      {% if random %}<button type="button" class="btn" data-random-fn title="Generate a random frame number">Random</button>{% endif %}
+    </div>
   </div>
   <div class="field">
     <label for="{{ prefix }}-direction">Direction</label>
@@ -43,7 +49,7 @@
     </select>
   </div>
 </div>
-<p class="hint" data-only="a51" data-count-hint>COUNT is the 22-bit value the cipher consumes. An FN is converted first: COUNT = T1 ‖ T3 ‖ T2.</p>
+<p class="hint" data-only="a51" data-count-hint>COUNT is the 22-bit value the cipher consumes. An FN is converted first: COUNT = T1 ‖ T3 ‖ T2.{% if random %} Decryption must use the same value, and Send to Decryption copies it for you.{% endif %}</p>
 {% endmacro %}
 <html lang="en">
 <head>
@@ -160,15 +166,16 @@
               <select name="ciphertext_encoding" aria-label="Ciphertext format" id="dec-format">
                 <option value="hex">Hexadecimal</option>
                 <option value="base64">Base64</option>
+                <option value="binary">Binary</option>
               </select>
             </div>
             <textarea id="dec-ciphertext" name="ciphertext" rows="4" class="mono" spellcheck="false" placeholder="Paste a ciphertext, or use Send to Decryption"></textarea>
           </div>
 
-          <div class="field" data-only="a51">
+          <div class="field" data-only="a51" id="dec-bit-length-field">
             <label for="dec-bit-length">Meaningful bits (optional)</label>
             <input id="dec-bit-length" name="bit_length" type="text" class="mono" autocomplete="off" placeholder="Leave blank to use every bit">
-            <p class="hint">Needed only when the message is not a whole number of bytes, because hex and Base64 add padding bits.</p>
+            <p class="hint">Needed only when the message is not a whole number of bytes, because hex and Base64 add padding bits. Binary input already shows every bit, so it is not needed there.</p>
           </div>
 
           {{ cipher_fields("dec") }}
@@ -252,21 +259,6 @@
           <div id="viz-stage"></div>
         </div>
 
-        <details class="panel teaching" data-only="rc4" id="toy-rc4">
-          <summary>Simplified Teaching Example — Not Standard RC4</summary>
-          <p class="muted">An 8-element array makes each KSA swap easy to follow. Standard RC4 always uses 256 elements, so nothing here replaces the real trace above.</p>
-          <div class="toy-controls">
-            <label for="toy-key">Key values</label>
-            <input id="toy-key" class="mono" type="text" value="3, 1, 4" autocomplete="off">
-            <button type="button" class="btn" id="toy-build">Build</button>
-            <button type="button" class="btn" id="toy-prev">◀ Previous</button>
-            <button type="button" class="btn" id="toy-next">Next ▶</button>
-            <span class="mono muted" id="toy-counter"></span>
-          </div>
-          <p class="form-error" id="toy-error" role="alert" hidden></p>
-          <div class="toy-array" id="toy-array"></div>
-          <p class="equation mono" id="toy-equation"></p>
-        </details>
       </section>
     </section>
 
@@ -289,6 +281,63 @@
               <tr><th scope="row">Modern security</th><td class="bad">Insecure</td><td class="bad">Insecure</td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="learn-section-head">
+        <h2 class="section-title">See how it works</h2>
+        <p class="muted">A miniature version of the selected algorithm, small enough to follow every move. Step through it with Next and Previous.</p>
+      </div>
+
+      <div class="panel teach-panel" data-only="rc4" id="teach-rc4">
+        <header class="panel-head">
+          <h2>RC4 in miniature</h2>
+          <span class="tag tag-warn">Simplified — not standard RC4</span>
+        </header>
+        <p class="teach-intro">Real RC4 shuffles 256 numbered boxes. This version has 8, so you can watch every swap. First the key shuffles the boxes (KSA), then the shuffled boxes produce the keystream (PRGA).</p>
+        <div class="teach-controls">
+          <label for="teach-rc4-key">Key values (0 to 255, up to 8)</label>
+          <input id="teach-rc4-key" class="mono" type="text" value="2, 7, 5" autocomplete="off">
+          <button type="button" class="btn" id="teach-rc4-build">Use this key</button>
+        </div>
+        <p class="form-error" id="teach-rc4-error" role="alert" hidden></p>
+        <div class="teach-stage">
+          <p class="teach-phase" id="teach-rc4-phase"></p>
+          <div class="toy-array" id="teach-rc4-array"></div>
+          <p class="equation mono" id="teach-rc4-equation"></p>
+          <p class="teach-explain" id="teach-rc4-explain" aria-live="polite"></p>
+          <p class="teach-output mono" id="teach-rc4-output"></p>
+        </div>
+        <div class="teach-nav">
+          <button type="button" class="btn" id="teach-rc4-prev">◀ Previous</button>
+          <span class="mono muted" id="teach-rc4-counter"></span>
+          <button type="button" class="btn btn-primary" id="teach-rc4-next">Next ▶</button>
+        </div>
+      </div>
+
+      <div class="panel teach-panel" data-only="a51" id="teach-a51">
+        <header class="panel-head">
+          <h2>A5/1 in miniature</h2>
+          <span class="tag tag-warn">Simplified — not standard A5/1</span>
+        </header>
+        <p class="teach-intro">Real A5/1 has registers of 19, 22 and 23 bits. These have 5, 6 and 7 bits but follow the same rules: majority clocking decides who shifts, the taps make the new bit, and the top bits make the keystream. Eight keystream bits then encrypt one letter. On the first screen, click any bit to change the starting state.</p>
+        <div class="teach-controls">
+          <label for="teach-a51-letter">Letter to encrypt</label>
+          <input id="teach-a51-letter" class="mono letter-input" type="text" value="A" maxlength="1" autocomplete="off">
+          <button type="button" class="btn" id="teach-a51-random">Random start</button>
+        </div>
+        <p class="form-error" id="teach-a51-error" role="alert" hidden></p>
+        <div class="teach-stage">
+          <p class="teach-phase" id="teach-a51-phase"></p>
+          <div class="toy-registers" id="teach-a51-registers"></div>
+          <div class="chip-row" id="teach-a51-chips"></div>
+          <p class="teach-explain" id="teach-a51-explain" aria-live="polite"></p>
+          <div class="teach-output mono" id="teach-a51-output"></div>
+        </div>
+        <div class="teach-nav">
+          <button type="button" class="btn" id="teach-a51-prev">◀ Previous</button>
+          <span class="mono muted" id="teach-a51-counter"></span>
+          <button type="button" class="btn btn-primary" id="teach-a51-next">Next ▶</button>
         </div>
       </div>
 
@@ -327,6 +376,89 @@
             <p><strong>Exactly 114 bits:</strong> the whole sequence is used. Choose <em>Binary bits</em> to enter exact bit counts.</p>
             <p><strong>Over 114 bits:</strong> the message is split into segments of up to 114 bits. Each segment reinitializes the cipher with the next COUNT (mod 2²²). With an FN, the FN advances (mod 2715648), and each COUNT is derived from it. This is an educational convention, not GSM framing.</p>
           </details>
+        </div>
+      </div>
+
+      <div class="learn-section-head">
+        <h2 class="section-title">Why they're not secure</h2>
+        <p class="muted">Real attacks, scaled down to run in seconds. Each one uses this lab's own <span data-algo-name>RC4</span> code.</p>
+      </div>
+
+      <div class="attack-grid">
+        <div class="panel attack-panel" id="attack-reuse">
+          <header class="panel-head"><h2>1. Reusing a keystream</h2><span class="tag" data-algo-name>RC4</span></header>
+          <p>A stream cipher must never encrypt two messages with the same keystream. Here both messages use the same key<span data-only="a51"> and COUNT</span>. The attacker sees only the two ciphertexts.</p>
+          <p class="hint">Shared key: <span class="mono" id="reuse-key"></span></p>
+          <div class="field"><label for="reuse-m1">Message 1</label><input id="reuse-m1" type="text" value="MEET ME AT NOON" autocomplete="off"></div>
+          <div class="field"><label for="reuse-m2">Message 2</label><input id="reuse-m2" type="text" value="ATTACK AT DAWN!" autocomplete="off"></div>
+          <button type="button" class="btn btn-primary" id="reuse-run">Encrypt both with the same key</button>
+          <p class="form-error" id="reuse-error" role="alert" hidden></p>
+          <div class="attack-result" id="reuse-result" hidden>
+            <div class="xor-table mono" id="reuse-table"></div>
+            <p class="verdict" id="reuse-verdict"></p>
+            <h3>Guess a word in message 1</h3>
+            <p class="hint">Attackers slide likely words along the messages until readable text appears. This is called crib dragging.</p>
+            <div class="teach-controls">
+              <label for="reuse-crib">Guess</label>
+              <input id="reuse-crib" class="mono" type="text" value="MEET" autocomplete="off">
+              <label for="reuse-pos">Position</label>
+              <input id="reuse-pos" type="range" min="0" max="0" value="0">
+              <span class="mono" id="reuse-pos-value">0</span>
+            </div>
+            <p class="crib-line mono" id="reuse-crib-result"></p>
+            <button type="button" class="btn" id="reuse-reveal">The attacker learns all of message 1</button>
+            <p class="crib-line mono" id="reuse-full"></p>
+          </div>
+        </div>
+
+        <div class="panel attack-panel" id="attack-flip">
+          <header class="panel-head"><h2>2. Changing a message without the key</h2><span class="tag" data-algo-name>RC4</span></header>
+          <p>A bank sends a payment order, encrypted. The attacker does not know the key, but knows (or guesses) what the message says, and flips ciphertext bits to change it.</p>
+          <p class="hint">Bank's secret key, hidden from the attacker: <span class="mono" id="flip-key"></span></p>
+          <div class="field"><label for="flip-original">Bank's message</label><input id="flip-original" type="text" value="PAY 100 TO BOB" autocomplete="off"></div>
+          <div class="field"><label for="flip-wanted">Attacker wants it to say (same length)</label><input id="flip-wanted" type="text" value="PAY 900 TO EVE" autocomplete="off"></div>
+          <button type="button" class="btn btn-primary" id="flip-run">Intercept and modify</button>
+          <p class="form-error" id="flip-error" role="alert" hidden></p>
+          <div class="attack-result" id="flip-result" hidden>
+            <div class="xor-table mono" id="flip-table"></div>
+            <p class="received" id="flip-received"></p>
+            <p class="verdict" id="flip-verdict"></p>
+          </div>
+        </div>
+
+        <div class="panel attack-panel" data-only="rc4" id="attack-bias">
+          <header class="panel-head"><h2>3. RC4's output is biased</h2><span class="tag">RC4</span></header>
+          <p>Every keystream byte should take each of its 256 values equally often. Run RC4 with thousands of random keys and count what comes out at one position.</p>
+          <div class="teach-controls">
+            <label for="bias-trials">Random keys</label>
+            <select id="bias-trials"><option value="5000">5,000</option><option value="10000" selected>10,000</option><option value="20000">20,000</option></select>
+            <label for="bias-position">Output byte</label>
+            <select id="bias-position"><option value="1">1st</option><option value="2" selected>2nd</option><option value="3">3rd</option></select>
+            <button type="button" class="btn btn-primary" id="bias-run">Run</button>
+          </div>
+          <p class="form-error" id="bias-error" role="alert" hidden></p>
+          <div class="attack-result" id="bias-result" hidden>
+            <div class="bias-chart" id="bias-chart"></div>
+            <p class="verdict" id="bias-verdict"></p>
+          </div>
+        </div>
+
+        <div class="panel attack-panel" data-only="a51" id="attack-brute">
+          <header class="panel-head"><h2>3. A 64-bit key is too short</h2><span class="tag">A5/1</span></header>
+          <p>To keep this quick, the attacker already knows all but a few bits of the key, much like early SIM cards that set 10 of the 64 key bits to zero. The attacker also knows the first four characters of the message (say, a standard greeting), so XORing them with the ciphertext gives the first 32 keystream bits. Now every possibility for the missing bits is tried with the real A5/1 key setup.</p>
+          <div class="field"><label for="brute-message">Secret message (the first 4 characters are known)</label><input id="brute-message" type="text" value="HELO, meet at gate 7" autocomplete="off"></div>
+          <div class="teach-controls">
+            <label for="brute-bits">Unknown key bits</label>
+            <select id="brute-bits"><option value="8">8 (256 keys)</option><option value="10" selected>10 (1,024 keys)</option><option value="12">12 (4,096 keys)</option><option value="14">14 (16,384 keys, slower)</option></select>
+            <button type="button" class="btn btn-primary" id="brute-run">Run the attack</button>
+          </div>
+          <p class="form-error" id="brute-error" role="alert" hidden></p>
+          <p class="load-note" id="brute-loading" hidden>Trying keys…</p>
+          <div class="attack-result" id="brute-result" hidden>
+            <div class="xor-table mono" id="brute-table"></div>
+            <p class="received" id="brute-received"></p>
+            <p class="verdict" id="brute-verdict"></p>
+          </div>
         </div>
       </div>
 
